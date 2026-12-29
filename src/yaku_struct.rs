@@ -755,10 +755,11 @@ mod tests {
         assert!(evaluate_best(&hand, &th(Honor::Ton), &ctx_ron(), true).is_none());
     }
 
-    /// 鳴き手の境界: ポン副露 + 全順子・両面ロンでも平和は付かず、
-    /// 喰い平和形として 30 符になる。
+    /// 鳴き手の境界: ポンした 555m は刻子なので全順子ではなく、平和は付かない。
+    /// 手牌側が順子・両面ロンでも、副露刻子を含むため喰い平和形ではない。
+    /// 符は 20 基本 + 明刻中張 2 = 22 → 切り上げ 30 符になる。
     #[test]
-    fn open_pon_hand_kui_pinfu_ron_30fu() {
+    fn open_pon_koutsu_hand_not_pinfu_ron_30fu() {
         let mut hand = hand_of(&[
             tp(2), tp(3), tp(4),
             tp(5), tp(6), tp(7),
@@ -768,10 +769,10 @@ mod tests {
         hand.push_meld(meld(MeldType::Pon, vec![tm(5), tm(5), tm(5)], true));
         let result = evaluate_best(&hand, &ts(4), &ctx_ron(), false)
             .expect("和了形なので Some");
-        assert!(!result.is_pinfu, "非門前では平和は付かない");
+        assert!(!result.is_pinfu, "非門前かつ刻子を含むため平和は付かない");
         assert!(result.yaku.is_empty(), "構造役なし: {:?}", result.yaku);
         assert_eq!(result.han, 0);
-        assert_eq!(result.fu, 30, "喰い平和形ロンは 30 符に切り上げ");
+        assert_eq!(result.fu, 30, "20 基本 + 明刻中張 2 = 22 → 30 符に切り上げ");
     }
 
     /// 鳴き手の境界: チー副露があると、手牌側に同一順子が 2 つあっても
@@ -861,5 +862,22 @@ mod tests {
             th(Honor::Ton), th(Honor::Nan),
         ]);
         assert_eq!(max_renkou_run(&bad, &th(Honor::Ton)), 0);
+    }
+
+    /// max_renkou_run: 副露刻子 (ポン) も連刻に数える。
+    #[test]
+    fn max_renkou_run_counts_open_pon_koutsu() {
+        // 手牌側は 222m / 444m (間に 3 が欠ける) + 567p + 8s 単騎。
+        // ポンした 333m が間を埋めて初めて 2-3-4 の三連刻になる。
+        // 副露刻子を数えなければ最長ランは 1 のはずで、3 になるのは
+        // ポンの刻子が合算されている証拠。
+        let mut hand = hand_of(&[
+            tm(2), tm(2), tm(2),
+            tm(4), tm(4), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(8),
+        ]);
+        hand.push_meld(meld(MeldType::Pon, vec![tm(3), tm(3), tm(3)], true));
+        assert_eq!(max_renkou_run(&hand, &ts(8)), 3);
     }
 }

@@ -695,6 +695,10 @@ mod tests {
         ];
         let winning = ts(8);
         let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子は 9p のみ (他は全て単枚)。残り 12 枚の面子分解も
+        // 234m / 567p / 234s / 678s の 1 通りだけで、8s の待ち解釈も
+        // 678s の両面のみ → 分解はちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         assert!(!results.is_empty(), "和了形の分解が列挙できる");
         assert!(
             results.iter().all(|(_, ml, _)| ml.len() == 4),
@@ -721,6 +725,9 @@ mod tests {
         ];
         let winning = ts(9);
         let results = enumerate_concealed_decomps(&tiles, &winning, 2);
+        // 手計算: 対子は 9s のみ、面子は 234p / 567p の 1 通り、単騎のみ
+        // → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         assert!(!results.is_empty());
         assert!(results.iter().all(|(_, ml, _)| ml.len() == 2));
         assert!(
@@ -738,6 +745,9 @@ mod tests {
         let tiles: Vec<Tile> = vec![tm(2), tm(3), tm(4), tp(5), tp(5)];
         let winning = tp(5);
         let results = enumerate_concealed_decomps(&tiles, &winning, 1);
+        // 手計算: 対子は 5p のみ、面子は 234m の 1 通り、単騎のみ
+        // → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         assert!(
             results
                 .iter()
@@ -808,6 +818,8 @@ mod tests {
         ];
         let winning = th(Honor::Chun);
         let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子は中のみ、順子 4 つは 1 通り、単騎のみ → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         assert!(!results.is_empty());
         assert!(
             results.iter().all(|(_, _, k)| *k == MachiKind::Tanki),
@@ -828,6 +840,9 @@ mod tests {
         ];
         let winning = ts(6);
         let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子は 9p のみ、面子分解は 1 通り、6s は 567s の嵌張のみ
+        // → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         let kinds = kinds_of(&results);
         assert!(kinds.contains(&MachiKind::Kanchan), "嵌張が含まれる: {:?}", kinds);
         assert!(!kinds.contains(&MachiKind::Ryanmen), "両面は含まれない: {:?}", kinds);
@@ -845,7 +860,11 @@ mod tests {
             ts(1), ts(2), ts(3),
         ];
         let winning = ts(3);
-        let kinds = kinds_of(&enumerate_concealed_decomps(&tiles, &winning, 4));
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子は 9p のみ、面子分解は 1 通り、3s は 123s の辺張のみ
+        // → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
+        let kinds = kinds_of(&results);
         assert!(kinds.contains(&MachiKind::Penchan), "辺張が含まれる: {:?}", kinds);
         assert!(!kinds.contains(&MachiKind::Ryanmen), "両面は含まれない: {:?}", kinds);
     }
@@ -861,7 +880,11 @@ mod tests {
             ts(7), ts(8), ts(9),
         ];
         let winning = ts(7);
-        let kinds = kinds_of(&enumerate_concealed_decomps(&tiles, &winning, 4));
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子は 9p のみ、面子分解は 1 通り、7s は 789s の辺張のみ
+        // → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
+        let kinds = kinds_of(&results);
         assert!(kinds.contains(&MachiKind::Penchan), "辺張が含まれる: {:?}", kinds);
         assert!(!kinds.contains(&MachiKind::Ryanmen), "両面は含まれない: {:?}", kinds);
     }
@@ -878,6 +901,10 @@ mod tests {
         ];
         let winning = tm(4);
         let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子候補のうち成立するのは 6s のみ (4m を対子にすると
+        // 残りの 4m 単枚と 6s 対子で面子が組めない)。面子は 444m 刻子 +
+        // 順子 3 つの 1 通り、シャンポンのみ → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         assert!(
             results.iter().any(|(pair, ml, k)| *pair == ts(6)
                 && ml.contains(&Mentsu::Koutsu(tm(4)))
@@ -899,7 +926,13 @@ mod tests {
             ts(4), ts(5), ts(6),
         ];
         let winning = ts(4);
-        let kinds = kinds_of(&enumerate_concealed_decomps(&tiles, &winning, 4));
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        // 手計算: 対子は 1m のみ (4s/5s を対子にすると 1m 対子が残り面子に
+        // できない)、面子分解も 234p / 567p / 345s / 456s の 1 通り。
+        // 同じ分解で 4s が 345s の嵌張と 456s の両面の 2 解釈になる
+        // → (雀頭, 面子集合) は 1 通りだが待ち形違いでちょうど 2 件。
+        assert_eq!(results.len(), 2, "分解はちょうど 2 件: {:?}", results);
+        let kinds = kinds_of(&results);
         assert!(kinds.contains(&MachiKind::Ryanmen), "両面解釈: {:?}", kinds);
         assert!(kinds.contains(&MachiKind::Kanchan), "嵌張解釈: {:?}", kinds);
     }
@@ -916,6 +949,9 @@ mod tests {
             tp(9), tp(9),
         ];
         let results = enumerate_concealed_decomps(&tiles, &red5p, 4);
+        // 手計算: 正規化後は対子 9p のみ、面子分解は 234m / 345p / 234s /
+        // 567s の 1 通り → ちょうど 1 件。
+        assert_eq!(results.len(), 1, "分解はちょうど 1 件: {:?}", results);
         assert!(!results.is_empty(), "赤ドラ混じりでも分解できる");
         assert!(
             results
