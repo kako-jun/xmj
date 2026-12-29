@@ -674,4 +674,254 @@ mod tests {
         // 全順子 + 雀頭非役牌 + 両面解釈あり → 平和成立
         assert!(is_pinfu_shape(&tiles, &winning), "両面優先で平和成立: kinds={:?}", kinds);
     }
+
+    // ===== #159: enumerate_concealed_decomps / MachiKind の直接ユニットテスト =====
+
+    fn kinds_of(
+        results: &[(Tile, Vec<Mentsu>, MachiKind)],
+    ) -> Vec<MachiKind> {
+        results.iter().map(|(_, _, k)| *k).collect()
+    }
+
+    #[test]
+    fn concealed_basic_full_hand() {
+        // 234m / 567p / 234s / 678s + 雀頭 9p9p、winning=8s (両面)
+        let tiles: Vec<Tile> = vec![
+            tm(2), tm(3), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(6), ts(7), ts(8),
+            tp(9), tp(9),
+        ];
+        let winning = ts(8);
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        assert!(!results.is_empty(), "和了形の分解が列挙できる");
+        assert!(
+            results.iter().all(|(_, ml, _)| ml.len() == 4),
+            "melds_needed=4 では面子は 4 つ"
+        );
+        assert!(
+            results.iter().any(|(pair, _, _)| *pair == tp(9)),
+            "雀頭 9p の分解が含まれる"
+        );
+        assert!(
+            kinds_of(&results).contains(&MachiKind::Ryanmen),
+            "8s は 678s の両面解釈になる: {:?}",
+            kinds_of(&results)
+        );
+    }
+
+    #[test]
+    fn concealed_partial_two_melds_needed() {
+        // 副露 2 つ相当: 手牌部分は 2 面子 + 雀頭 = 8 枚。雀頭単騎。
+        let tiles: Vec<Tile> = vec![
+            tp(2), tp(3), tp(4),
+            tp(5), tp(6), tp(7),
+            ts(9), ts(9),
+        ];
+        let winning = ts(9);
+        let results = enumerate_concealed_decomps(&tiles, &winning, 2);
+        assert!(!results.is_empty());
+        assert!(results.iter().all(|(_, ml, _)| ml.len() == 2));
+        assert!(
+            results
+                .iter()
+                .any(|(pair, _, k)| *pair == ts(9) && *k == MachiKind::Tanki),
+            "雀頭 9s の単騎解釈が含まれる: {:?}",
+            results
+        );
+    }
+
+    #[test]
+    fn concealed_one_meld_needed() {
+        // 副露 3 つ相当: 手牌部分は 1 面子 + 雀頭 = 5 枚。
+        let tiles: Vec<Tile> = vec![tm(2), tm(3), tm(4), tp(5), tp(5)];
+        let winning = tp(5);
+        let results = enumerate_concealed_decomps(&tiles, &winning, 1);
+        assert!(
+            results
+                .iter()
+                .any(|(pair, ml, k)| *pair == tp(5)
+                    && ml.len() == 1
+                    && *k == MachiKind::Tanki),
+            "1 面子 + 雀頭単騎の分解が含まれる: {:?}",
+            results
+        );
+    }
+
+    #[test]
+    fn concealed_wrong_tile_count_empty() {
+        // 13 枚 (melds_needed=4 に対して 1 枚不足) では空。
+        let tiles: Vec<Tile> = vec![
+            tm(2), tm(3), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(6), ts(7), ts(8),
+            tp(9),
+        ];
+        assert!(enumerate_concealed_decomps(&tiles, &ts(8), 4).is_empty());
+        // 14 枚でも melds_needed=3 (必要枚数 11) とは一致せず空。
+        let tiles14: Vec<Tile> = vec![
+            tm(2), tm(3), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(6), ts(7), ts(8),
+            tp(9), tp(9),
+        ];
+        assert!(enumerate_concealed_decomps(&tiles14, &ts(8), 3).is_empty());
+    }
+
+    #[test]
+    fn concealed_winning_tile_not_included_empty() {
+        // winning_tile が手牌に含まれなければ空。
+        let tiles: Vec<Tile> = vec![
+            tm(2), tm(3), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(6), ts(7), ts(8),
+            tp(9), tp(9),
+        ];
+        assert!(enumerate_concealed_decomps(&tiles, &tm(9), 4).is_empty());
+    }
+
+    #[test]
+    fn concealed_non_winning_hand_empty() {
+        // 対子すら作れないバラバラ手は和了形でないので空。
+        let tiles: Vec<Tile> = vec![
+            tm(1), tm(3), tm(5), tm(7), tm(9),
+            tp(1), tp(3), tp(5), tp(7), tp(9),
+            ts(1), ts(3), ts(5),
+            th(Honor::Ton),
+        ];
+        assert!(enumerate_concealed_decomps(&tiles, &th(Honor::Ton), 4).is_empty());
+    }
+
+    #[test]
+    fn machi_tanki() {
+        // 順子 4 つ + 中単騎。
+        let tiles: Vec<Tile> = vec![
+            tp(2), tp(3), tp(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(5), ts(6), ts(7),
+            th(Honor::Chun), th(Honor::Chun),
+        ];
+        let winning = th(Honor::Chun);
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        assert!(!results.is_empty());
+        assert!(
+            results.iter().all(|(_, _, k)| *k == MachiKind::Tanki),
+            "解釈は単騎のみ: {:?}",
+            kinds_of(&results)
+        );
+    }
+
+    #[test]
+    fn machi_kanchan() {
+        // 5s7s に 6s → 嵌張のみ。
+        let tiles: Vec<Tile> = vec![
+            tp(9), tp(9),
+            tm(2), tm(3), tm(4),
+            tm(5), tm(6), tm(7),
+            ts(2), ts(3), ts(4),
+            ts(5), ts(6), ts(7),
+        ];
+        let winning = ts(6);
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        let kinds = kinds_of(&results);
+        assert!(kinds.contains(&MachiKind::Kanchan), "嵌張が含まれる: {:?}", kinds);
+        assert!(!kinds.contains(&MachiKind::Ryanmen), "両面は含まれない: {:?}", kinds);
+        assert!(!kinds.contains(&MachiKind::Penchan), "辺張は含まれない: {:?}", kinds);
+    }
+
+    #[test]
+    fn machi_penchan_low() {
+        // 1s2s に 3s → 辺張 (123 の 3)。
+        let tiles: Vec<Tile> = vec![
+            tp(9), tp(9),
+            tm(2), tm(3), tm(4),
+            tm(5), tm(6), tm(7),
+            tp(2), tp(3), tp(4),
+            ts(1), ts(2), ts(3),
+        ];
+        let winning = ts(3);
+        let kinds = kinds_of(&enumerate_concealed_decomps(&tiles, &winning, 4));
+        assert!(kinds.contains(&MachiKind::Penchan), "辺張が含まれる: {:?}", kinds);
+        assert!(!kinds.contains(&MachiKind::Ryanmen), "両面は含まれない: {:?}", kinds);
+    }
+
+    #[test]
+    fn machi_penchan_high() {
+        // 8s9s に 7s → 辺張 (789 の 7)。
+        let tiles: Vec<Tile> = vec![
+            tp(9), tp(9),
+            tm(2), tm(3), tm(4),
+            tm(5), tm(6), tm(7),
+            tp(2), tp(3), tp(4),
+            ts(7), ts(8), ts(9),
+        ];
+        let winning = ts(7);
+        let kinds = kinds_of(&enumerate_concealed_decomps(&tiles, &winning, 4));
+        assert!(kinds.contains(&MachiKind::Penchan), "辺張が含まれる: {:?}", kinds);
+        assert!(!kinds.contains(&MachiKind::Ryanmen), "両面は含まれない: {:?}", kinds);
+    }
+
+    #[test]
+    fn machi_shanpon() {
+        // 4m / 6s のシャンポンで 4m を引く → 雀頭 6s、刻子 4m。
+        let tiles: Vec<Tile> = vec![
+            tp(2), tp(3), tp(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            tm(4), tm(4), tm(4),
+            ts(6), ts(6),
+        ];
+        let winning = tm(4);
+        let results = enumerate_concealed_decomps(&tiles, &winning, 4);
+        assert!(
+            results.iter().any(|(pair, ml, k)| *pair == ts(6)
+                && ml.contains(&Mentsu::Koutsu(tm(4)))
+                && *k == MachiKind::Shanpon),
+            "シャンポン解釈 (雀頭 6s / 刻子 4m) が含まれる: {:?}",
+            results
+        );
+    }
+
+    #[test]
+    fn machi_multi_interpretation_ryanmen_and_kanchan() {
+        // 多面待ち: 同じ分解で winning=4s が 345s の嵌張と 456s の両面の
+        // 両方に解釈できる。
+        let tiles: Vec<Tile> = vec![
+            tm(1), tm(1),
+            tp(2), tp(3), tp(4),
+            tp(5), tp(6), tp(7),
+            ts(3), ts(4), ts(5),
+            ts(4), ts(5), ts(6),
+        ];
+        let winning = ts(4);
+        let kinds = kinds_of(&enumerate_concealed_decomps(&tiles, &winning, 4));
+        assert!(kinds.contains(&MachiKind::Ryanmen), "両面解釈: {:?}", kinds);
+        assert!(kinds.contains(&MachiKind::Kanchan), "嵌張解釈: {:?}", kinds);
+    }
+
+    #[test]
+    fn concealed_red_tile_normalized() {
+        // 赤 5p を含む順子も通常牌に正規化されて分解できる。
+        let red5p = Tile::new_number(Suit::Pin, 5, true);
+        let tiles: Vec<Tile> = vec![
+            tm(2), tm(3), tm(4),
+            tp(3), tp(4), red5p,
+            ts(2), ts(3), ts(4),
+            ts(5), ts(6), ts(7),
+            tp(9), tp(9),
+        ];
+        let results = enumerate_concealed_decomps(&tiles, &red5p, 4);
+        assert!(!results.is_empty(), "赤ドラ混じりでも分解できる");
+        assert!(
+            results
+                .iter()
+                .any(|(_, ml, _)| ml.contains(&Mentsu::Shuntsu(tp(3)))),
+            "345p 順子 (通常牌) として分解される"
+        );
+    }
 }

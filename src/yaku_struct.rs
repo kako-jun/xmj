@@ -592,3 +592,274 @@ fn strip_red(t: &Tile) -> Tile {
         TileType::Honor(_) => *t,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hand::{Meld, MeldType};
+
+    fn tm(v: u8) -> Tile { Tile::new_number(Suit::Man, v, false) }
+    fn tp(v: u8) -> Tile { Tile::new_number(Suit::Pin, v, false) }
+    fn ts(v: u8) -> Tile { Tile::new_number(Suit::Sou, v, false) }
+    fn th(h: Honor) -> Tile { Tile::new_honor(h) }
+
+    fn hand_of(tiles: &[Tile]) -> Hand {
+        let mut hand = Hand::new();
+        for t in tiles {
+            hand.add_tile(*t);
+        }
+        hand
+    }
+
+    fn ctx_tsumo() -> ScoringContext {
+        ScoringContext { is_tsumo: true, ..Default::default() }
+    }
+    fn ctx_ron() -> ScoringContext {
+        ScoringContext { is_tsumo: false, ..Default::default() }
+    }
+
+    fn meld(meld_type: MeldType, tiles: Vec<Tile>, is_open: bool) -> Meld {
+        Meld {
+            meld_type,
+            tiles,
+            is_open,
+            from_player: None,
+            is_kakan: false,
+            claimed_index: None,
+        }
+    }
+
+    /// 典型手: 平和ツモ (全順子・両面・非役牌頭)。三色等は付かない構成。
+    /// 手牌 13: 234m / 567p / 234s / 67s / 雀頭 9p9p、winning=8s。
+    #[test]
+    fn pinfu_tsumo_basic() {
+        let hand = hand_of(&[
+            tm(2), tm(3), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(6), ts(7),
+            tp(9), tp(9),
+        ]);
+        let result = evaluate_best(&hand, &ts(8), &ctx_tsumo(), true)
+            .expect("和了形なので Some");
+        assert!(result.is_pinfu);
+        assert_eq!(result.yaku, vec![Yaku::Pinfu]);
+        assert_eq!(result.han, 1);
+        assert_eq!(result.fu, 20, "平和ツモは 20 符");
+    }
+
+    #[test]
+    fn pinfu_ron_is_30fu() {
+        let hand = hand_of(&[
+            tm(2), tm(3), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3), ts(4),
+            ts(6), ts(7),
+            tp(9), tp(9),
+        ]);
+        let result = evaluate_best(&hand, &ts(8), &ctx_ron(), true)
+            .expect("和了形なので Some");
+        assert!(result.is_pinfu);
+        assert_eq!(result.han, 1);
+        assert_eq!(result.fu, 30, "平和ロン (門前) は 30 符");
+    }
+
+    #[test]
+    fn sanshoku_doujun_with_pinfu() {
+        // 345m / 345p / 345s / 678s + 雀頭 2m、winning=8s ツモ。
+        let hand = hand_of(&[
+            tm(3), tm(4), tm(5),
+            tp(3), tp(4), tp(5),
+            ts(3), ts(4), ts(5),
+            ts(6), ts(7),
+            tm(2), tm(2),
+        ]);
+        let result = evaluate_best(&hand, &ts(8), &ctx_tsumo(), true)
+            .expect("和了形なので Some");
+        assert!(result.yaku.contains(&Yaku::SanshokuDoujun));
+        assert!(result.yaku.contains(&Yaku::Pinfu));
+        assert_eq!(result.han, 3, "三色同順 2 + 平和 1");
+        assert_eq!(result.fu, 20);
+    }
+
+    /// 複数解釈手: 222m 333m 444m は「3 刻子 (三暗刻 2 飜)」と
+    /// 「234m 順子 ×3 (一盃口 1 飜)」の両方に分解できる。最高得点側が選ばれる。
+    #[test]
+    fn multiple_interpretations_prefers_sanankou() {
+        let hand = hand_of(&[
+            tm(2), tm(2), tm(2),
+            tm(3), tm(3), tm(3),
+            tm(4), tm(4), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(8),
+        ]);
+        let result = evaluate_best(&hand, &ts(8), &ctx_tsumo(), true)
+            .expect("和了形なので Some");
+        assert!(result.yaku.contains(&Yaku::Sanankou), "三暗刻が選ばれる: {:?}", result.yaku);
+        assert!(!result.yaku.contains(&Yaku::Iipeikou));
+        assert_eq!(result.han, 2);
+        // 20 基本 + 2 ツモ + 暗刻中張 4×3 + 単騎 2 = 36 → 40 符
+        assert_eq!(result.fu, 40);
+    }
+
+    #[test]
+    fn ryanpeikou_tanki() {
+        // 234m ×2 / 234p ×2 + 5s 単騎ツモ → 二盃口。
+        let hand = hand_of(&[
+            tm(2), tm(3), tm(4), tm(2), tm(3), tm(4),
+            tp(2), tp(3), tp(4), tp(2), tp(3), tp(4),
+            ts(5),
+        ]);
+        let result = evaluate_best(&hand, &ts(5), &ctx_tsumo(), true)
+            .expect("和了形なので Some");
+        assert!(result.yaku.contains(&Yaku::Ryanpeikou));
+        assert!(!result.yaku.contains(&Yaku::Iipeikou));
+        assert_eq!(result.han, 3);
+        assert!(!result.is_pinfu, "単騎待ちは平和にならない");
+        // 20 + 2 ツモ + 2 単騎 = 24 → 30 符
+        assert_eq!(result.fu, 30);
+    }
+
+    /// 七対子形は通常形分解が無いため None (七対子は呼び出し側で処理される)。
+    #[test]
+    fn chiitoitsu_returns_none() {
+        // 対子 6 種 + 東 1 枚、winning=東 で七対子完成。
+        let hand = hand_of(&[
+            tm(1), tm(1), tm(9), tm(9),
+            tp(1), tp(1), tp(9), tp(9),
+            ts(1), ts(1), ts(9), ts(9),
+            th(Honor::Ton),
+        ]);
+        assert!(evaluate_best(&hand, &th(Honor::Ton), &ctx_tsumo(), true).is_none());
+    }
+
+    /// 国士無双形も通常形分解が無いため None (役満は呼び出し側で処理される)。
+    #[test]
+    fn kokushi_returns_none() {
+        let hand = hand_of(&[
+            tm(1), tm(9), tp(1), tp(9), ts(1), ts(9),
+            th(Honor::Ton), th(Honor::Nan), th(Honor::Shaa), th(Honor::Pei),
+            th(Honor::Haku), th(Honor::Hatsu), th(Honor::Chun),
+        ]);
+        assert!(evaluate_best(&hand, &tm(1), &ctx_ron(), true).is_none());
+    }
+
+    #[test]
+    fn non_winning_hand_returns_none() {
+        let hand = hand_of(&[
+            tm(1), tm(3), tm(5), tm(7), tm(9),
+            tp(1), tp(3), tp(5),
+            ts(1), ts(3), ts(5),
+            th(Honor::Ton), th(Honor::Nan),
+        ]);
+        assert!(evaluate_best(&hand, &th(Honor::Ton), &ctx_ron(), true).is_none());
+    }
+
+    /// 鳴き手の境界: ポン副露 + 全順子・両面ロンでも平和は付かず、
+    /// 喰い平和形として 30 符になる。
+    #[test]
+    fn open_pon_hand_kui_pinfu_ron_30fu() {
+        let mut hand = hand_of(&[
+            tp(2), tp(3), tp(4),
+            tp(5), tp(6), tp(7),
+            ts(2), ts(3),
+            ts(9), ts(9),
+        ]);
+        hand.push_meld(meld(MeldType::Pon, vec![tm(5), tm(5), tm(5)], true));
+        let result = evaluate_best(&hand, &ts(4), &ctx_ron(), false)
+            .expect("和了形なので Some");
+        assert!(!result.is_pinfu, "非門前では平和は付かない");
+        assert!(result.yaku.is_empty(), "構造役なし: {:?}", result.yaku);
+        assert_eq!(result.han, 0);
+        assert_eq!(result.fu, 30, "喰い平和形ロンは 30 符に切り上げ");
+    }
+
+    /// 鳴き手の境界: チー副露があると、手牌側に同一順子が 2 つあっても
+    /// 一盃口は付かない (門前限定)。
+    #[test]
+    fn open_chi_hand_no_iipeikou() {
+        let mut hand = hand_of(&[
+            tp(2), tp(3), tp(4), tp(2), tp(3), tp(4),
+            ts(5), ts(6),
+            tm(8), tm(8),
+        ]);
+        hand.push_meld(meld(
+            MeldType::Chi,
+            vec![tm(2), tm(3), tm(4)],
+            true,
+        ));
+        let result = evaluate_best(&hand, &ts(7), &ctx_ron(), false)
+            .expect("和了形なので Some");
+        assert!(!result.yaku.contains(&Yaku::Iipeikou));
+        assert!(!result.yaku.contains(&Yaku::Ryanpeikou));
+        assert_eq!(result.han, 0);
+        assert_eq!(result.fu, 30);
+    }
+
+    /// 鳴き手の境界: 暗槓は暗刻として数え、三暗刻が成立する。
+    /// 暗槓 6p + 暗刻 1m / 9s + 順子 345p + 雀頭 2m、winning=5p ツモ。
+    #[test]
+    fn ankan_counts_as_ankou_sanankou() {
+        let mut hand = hand_of(&[
+            tm(1), tm(1), tm(1),
+            ts(9), ts(9), ts(9),
+            tp(3), tp(4),
+            tm(2), tm(2),
+        ]);
+        hand.push_meld(meld(
+            MeldType::Kan,
+            vec![tp(6), tp(6), tp(6), tp(6)],
+            false, // 暗槓
+        ));
+        let result = evaluate_best(&hand, &tp(5), &ctx_tsumo(), true)
+            .expect("和了形なので Some");
+        assert!(result.yaku.contains(&Yaku::Sanankou), "暗槓込みで三暗刻: {:?}", result.yaku);
+        assert_eq!(result.han, 2);
+        // 20 + 2 ツモ + 暗槓中張 16 + 暗刻么九 8×2 = 54 → 60 符
+        assert_eq!(result.fu, 60);
+    }
+
+    /// 鳴き手の境界: 同じ形でも明槓なら暗刻は 2 つのみで三暗刻は付かない。
+    #[test]
+    fn minkan_does_not_count_as_ankou() {
+        let mut hand = hand_of(&[
+            tm(1), tm(1), tm(1),
+            ts(9), ts(9), ts(9),
+            tp(3), tp(4),
+            tm(2), tm(2),
+        ]);
+        hand.push_meld(meld(
+            MeldType::Kan,
+            vec![tp(6), tp(6), tp(6), tp(6)],
+            true, // 明槓
+        ));
+        let result = evaluate_best(&hand, &tp(5), &ctx_tsumo(), false)
+            .expect("和了形なので Some");
+        assert!(!result.yaku.contains(&Yaku::Sanankou));
+        assert_eq!(result.han, 0);
+        // 20 + 2 ツモ + 明槓中張 8 + 暗刻么九 8×2 = 46 → 50 符
+        assert_eq!(result.fu, 50);
+    }
+
+    /// max_renkou_run: 同一スーツ連続刻子の最長ラン (三連刻/四連刻判定用)。
+    #[test]
+    fn max_renkou_run_counts_concealed_koutsu() {
+        // 222m 333m 444m + 567p + 8s 単騎 → 萬子で 3 連続。
+        let hand = hand_of(&[
+            tm(2), tm(2), tm(2),
+            tm(3), tm(3), tm(3),
+            tm(4), tm(4), tm(4),
+            tp(5), tp(6), tp(7),
+            ts(8),
+        ]);
+        assert_eq!(max_renkou_run(&hand, &ts(8)), 3);
+        // 和了形でない手は 0。
+        let bad = hand_of(&[
+            tm(1), tm(3), tm(5), tm(7), tm(9),
+            tp(1), tp(3), tp(5),
+            ts(1), ts(3), ts(5),
+            th(Honor::Ton), th(Honor::Nan),
+        ]);
+        assert_eq!(max_renkou_run(&bad, &th(Honor::Ton)), 0);
+    }
+}
