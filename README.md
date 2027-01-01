@@ -1,5 +1,10 @@
 # 邪雀 Xtreme Mahjong (xmj)
 
+<p>
+  <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-8724855f&format=image&theme=github" alt="Visitors" align="middle"></a>
+  <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-8724855f&format=image" alt="Welcome" align="middle"></a>
+</p>
+
 **「流れ」「オカルト」「極限の駆け引き」をテーマにした異端の麻雀ゲーム**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
