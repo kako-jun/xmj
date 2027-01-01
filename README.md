@@ -7,14 +7,9 @@
 
 **「流れ」「オカルト」「極限の駆け引き」をテーマにした異端の麻雀ゲーム**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](#)
-
-## 概要
-
 「邪雀 Xtreme Mahjong (xmj)」は、福本伸行作品（『アカギ』『銀と金』『天』など）に登場するような緊張感とカオスに満ちた対局体験を提供する、新しい形の麻雀ゲームです。
 
-### 特徴
+## 特徴
 
 - 🎲 **多彩な特殊ルール**: 鷲巣麻雀、誠京麻雀、闇麻、リアルタイム麻雀など
 - 🌐 **P2P分散型**: NostrとWebRTCによるサーバーレスオンライン対戦
@@ -257,6 +252,10 @@ xmj/
 - **マッチング**: Nostr Relay
 - **ゲーム通信**: WebRTC DataChannel
 
+## Web 表示サイズ
+
+Web 版の卓は 720×720 の正方形を論理解像度にします。canvas は CSS で拡大せず、`web/src/main.ts` の `renderer.resize()` と `stage.scale` でテーブル領域の短辺に収まる実 canvas サイズへ合わせます。
+
 ## 開発状況
 
 ### ✅ フェーズ1: コアロジックとCUIプロトタイプ（完了）
@@ -281,26 +280,33 @@ xmj/
 
 詳細は [.claude/todo.md](.claude/todo.md) を参照してください。
 
-## コントリビューション
-
-現在は個人開発中ですが、将来的にコントリビューションを歓迎する予定です。
-
-## Web 表示サイズ
-
-Web 版の卓は 720×720 の正方形を論理解像度にします。canvas は CSS で拡大せず、`web/src/main.ts` の `renderer.resize()` と `stage.scale` でテーブル領域の短辺に収まる実 canvas サイズへ合わせます。
-
-## ライセンス
-
-MIT License - 詳細は [LICENSE](LICENSE) を参照してください。
-
-## 作者
-
-- **kako-jun** - [GitHub](https://github.com/kako-jun)
-
 ## 謝辞
 
 - 福本伸行先生の作品群にインスパイアされました
 - Nostrプロトコルと分散型技術コミュニティに感謝
+
+## ドキュメント
+
+- [技術設計](docs/architecture.md)
+- [デザインシステム](DESIGN.md)
+- [Web版](web/README.md)
+
+## コントリビューション
+
+バグ報告とバグ修正の Pull Request を歓迎します。送っていただいた場合は、kako-jun がその内容を利用・改変・再配布することに同意したものとします。
+
+## 作者
+
+kako-jun
+
+- https://llll-ll.com
+- https://github.com/kako-jun
+
+## ライセンス
+
+Copyright (c) 2025 kako-jun. All rights reserved.（[LICENSE](LICENSE)）
+
+第三者の素材（コード・フォント・画像・データ）には、それぞれのライセンスが適用されます。過去に別のライセンスで公開した版は、引き続きそのライセンスで利用できます。
 
 ---
 

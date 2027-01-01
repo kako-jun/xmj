@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "author": "kako-jun",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "description": "邪雀 Xtreme Mahjong - Web (PixiJS v8 + Wasm) client",
   "scripts": {
     "sync-wasm": "cd .. && ./build-wasm.sh",

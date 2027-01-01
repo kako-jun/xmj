@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["kako-jun"]
 description = "邪雀 Xtreme Mahjong - A mahjong game with occult and extreme rules"
+license-file = "LICENSE"
 
 [dependencies]
 rand = "0.8"
